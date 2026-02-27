@@ -1,24 +1,37 @@
 /* ==========================================================================
-   IMPOSTAZIONI GLOBALI
+   1. IMPOSTAZIONI GLOBALI E DESIGN SYSTEM (CSS Custom Properties)
    ========================================================================== */
+/* * La pseudo-classe :root rappresenta l'elemento radice del documento (<html>).
+ * Qui vengono definite le Variabili CSS (Custom Properties).
+ * Questa è una best practice fondamentale: crea una "Single Source of Truth" (Singola Fonte di Verità)
+ * per la palette cromatica del sito. Se in futuro il cliente vorrà un re-branding,
+ * basterà cambiare il colore qui, e si propagherà a cascata (Cascade) su tutto il sito.
+ */
 :root {
-    --primary-color: #007bff;   /* Blu moderno */
-    --secondary-color: #333333; /* Grigio scuro per i testi principali */
-    --accent-color: #ff9900;    /* Arancione "Vetrina/Amazon" */
-    --success-color: #28a745;   /* Verde conferma */
-    --text-color: #444444;      /* Testo generale leggibile */
-    --light-gray: #f8f9fa;      /* Sfondo morbido delle pagine */
-    --white: #ffffff;
-    --border-color: #eaeaea;    /* Bordi leggeri e puliti */
+    --primary-color: #007bff;   /* Blu semantico per azioni primarie (call-to-action) */
+    --secondary-color: #333333; /* Contrasto elevato per garantire l'Accessibilità (WCAG) dei testi */
+    --accent-color: #ff9900;    /* Colore di accento psicologico (ispirato ai leader dell'e-commerce) */
+    --success-color: #28a745;   /* Feedback visivo positivo */
+    --text-color: #444444;      /* Grigio antracite per ridurre l'affaticamento visivo rispetto al nero puro */
+    --light-gray: #f8f9fa;      /* Background neutro */
+    --white: #ffffff;           /* Isolamento visivo dei container (Card Pattern) */
+    --border-color: #eaeaea;    /* Delimitatori strutturali leggeri */
 }
 
-html {
-    height: 100%;
-}
+/* ==========================================================================
+   2. RISOLUZIONE DEL PROBLEMA "STICKY FOOTER" (Layout Strutturale)
+   ========================================================================== */
+/* Garantisce che l'elemento radice calcoli la sua altezza sul 100% della Viewport (finestra del browser) */
+html { height: 100%; }
 
+/* * Il body diventa un Flex Container verticale.
+ * Questo ci permette di manipolare la distribuzione dello spazio residuo
+ * tra l'header, il contenuto principale e il footer.
+ */
 body {
+    /* Stack di font di sistema (System Font Stack): ottimizza le performance evitando il download di web font pesanti */
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    margin: 0;
+    margin: 0; /* Reset del box model nativo del browser */
     background-color: var(--light-gray);
     color: var(--text-color);
     display: flex;
@@ -26,171 +39,187 @@ body {
     min-height: 100%;
 }
 
-main {
-    flex-grow: 1; /* Spinge il footer in basso se la pagina è mezza vuota */
-}
-
-a {
-    color: var(--primary-color);
-    text-decoration: none;
-    transition: color 0.2s ease;
-}
-
-a:hover {
-    color: #0056b3;
-}
-
-h1, h2, h3, h4 {
-    color: var(--secondary-color);
-    font-weight: 700;
-}
+/* * Regola d'oro del pattern Sticky Footer:
+ * flex-grow: 1 ordina al tag <main> di espandersi assorbendo tutto lo spazio vuoto
+ * disponibile, spingendo inesorabilmente il <footer...> sul fondo dello schermo,
+ * anche se la pagina ha pochissimi contenuti (es. Carrello vuoto).
+ */
+main { flex-grow: 1; }
 
 /* ==========================================================================
-   HERO SECTION (Utilizzata nella Home / Vetrina)
+   3. TIPOGRAFIA GLOBALE E MICRO-INTERAZIONI
+   ========================================================================== */
+/* * La transizione (transition) fluida sui link migliora l'esperienza utente (UX),
+ * fornendo un feedback visivo non scattoso al passaggio del mouse.
+ */
+a { color: var(--primary-color); text-decoration: none; transition: color 0.2s ease; }
+a:hover { color: #0056b3; }
+
+/* Gerarchia visiva dell'informazione */
+h1, h2, h3, h4 { color: var(--secondary-color); font-weight: 700; }
+
+/* ==========================================================================
+   4. COMPONENTE: HERO SECTION (Vetrina / Pattern Above-The-Fold)
    ========================================================================== */
 .hero-section {
+    /* * Composizione avanzata del background:
+     * Sovrappone un linear-gradient nero al 60% di opacità sopra l'immagine reale.
+     * Tecnica fondamentale per garantire il contrasto del testo (Leggibilità)
+     * indipendentemente dalla foto caricata sotto.
+     */
     background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('https://images.pexels.com/photos/164821/pexels-photo-164821.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2') center/cover no-repeat;
     color: var(--white);
     padding: 120px 20px;
     text-align: center;
 }
+.hero-section h1 { font-size: 3.5em; color: var(--white); margin-top: 0; }
+.hero-section p { font-size: 1.4em; max-width: 600px; margin: 10px auto 30px auto; color: #f8f9fa; }
 
-.hero-section h1 {
-    font-size: 3.5em;
-    color: var(--white);
-    margin-top: 0;
+/* ==========================================================================
+   5. COMPONENTE: FOOTER STRUTTURALE MODERNO
+   ========================================================================== */
+.site-footer {
+    background-color: var(--white) !important;
+    color: var(--text-color);
+    padding: 60px 0 20px 0;
+    font-size: 0.95em;
+    border-top: 1px solid var(--border-color);
+    margin-top: auto; /* Funziona in sinergia con il flex del body per lo Sticky Footer */
 }
 
-.hero-section p {
-    font-size: 1.4em;
-    max-width: 600px;
-    margin: 10px auto 30px auto;
-    color: #f8f9fa;
+/* Container di limitazione della larghezza massima (Max-Width Pattern) */
+.footer-inner-container { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+
+.site-footer a { color: var(--primary-color); }
+.site-footer a:hover { color: var(--accent-color); text-decoration: underline; }
+.site-footer h4, .footer-logo { color: var(--secondary-color); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-top: 0; }
+
+/* Brand Identity */
+.footer-logo { font-size: 1.8em; margin-bottom: 15px; }
+.footer-logo span { color: var(--accent-color); }
+.site-footer p, .site-footer address { line-height: 1.8; color: #666; margin-bottom: 15px; font-style: normal; }
+
+/* * LAYOUT BIDIMENSIONALE (CSS Grid Layout)
+ * Organizza il footer in due colonne asimmetriche (2 frazioni per la prima, 1 per la seconda).
+ */
+.footer-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 60px; align-items: start; margin-bottom: 40px; }
+
+/* * COMPONENTI SOCIAL E ANIMAZIONI
+ */
+.footer-socials { margin-top: 25px; display: flex; gap: 15px; }
+.footer-socials a {
+    display: flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px;
+    background-color: var(--light-gray);
+    border-radius: 50%; border: 1px solid var(--border-color);
+    /* Animazione combinata su colore, bordo e posizione Y */
+    transition: all 0.3s ease;
+}
+/* Micro-interazione: il bottone si solleva (translateY) al passaggio del mouse */
+.footer-socials a:hover { background-color: var(--accent-color); border-color: var(--accent-color); transform: translateY(-3px); }
+
+/* Filtri CSS sulle immagini per manipolazione vettoriale */
+.footer-socials img { height: 18px; width: auto; filter: invert(0.6); transition: filter 0.3s ease; }
+/* Quando passo sul link padre (a:hover), l'immagine figlia diventa completamente bianca (brightness 0 + invert 1) */
+.footer-socials a:hover img { filter: brightness(0) invert(1); }
+
+.footer-bottom { text-align: center; border-top: 1px solid var(--border-color); padding-top: 25px; color: #888; font-size: 0.9em; }
+
+/* ==========================================================================
+   6. RESPONSIVE WEB DESIGN (Media Queries per Footer)
+   ========================================================================== */
+/* * Breakpoint per dispositivi Tablet/Mobile (larghezza <= 768px).
+ * Disabilita la griglia a colonne multiple e imposta una singola colonna fluida (1fr),
+ * centrando i contenuti per facilitare il touch sugli schermi piccoli.
+ */
+@media (max-width: 768px) {
+    .footer-grid { grid-template-columns: 1fr; text-align: center; }
+    .footer-socials { justify-content: center; }
 }
 
 /* ==========================================================================
-   FOOTER MODERNO (Bianco e coerente con il nuovo design)
+   7. GRIGLIA PRODOTTI E CARD (Risoluzione layout Vetrina e Catalogo)
    ========================================================================== */
-.site-footer {
-    background-color: #ffffff !important; /* Sfondo bianco assoluto */
-    color: var(--text-color); /* Testo scuro per essere leggibile */
-    padding: 60px 0 20px 0;
-    font-size: 0.95em;
-    border-top: 1px solid var(--border-color); /* Riga sottile per separarlo dal contenuto */
-    margin-top: auto;
-}
 
-.footer-inner-container {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 0 40px;
-}
-
-.site-footer a {
-    color: var(--primary-color); /* Link blu invece che bianchi */
-}
-
-.site-footer a:hover {
-    color: var(--accent-color); /* All'hover diventano arancioni come il bottone del carrello */
-    text-decoration: underline;
-}
-
-.site-footer h4, .footer-logo {
-    color: var(--secondary-color); /* Titoli scuri */
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-top: 0;
-}
-
-.footer-logo {
-    font-size: 1.8em;
-    margin-bottom: 15px;
-}
-
-/* Tocco di arancione sul logo nel footer */
-.footer-logo span {
-    color: var(--accent-color);
-}
-
-.site-footer p {
-    line-height: 1.8;
-    color: #666;
-    margin: 0 0 15px 0;
-}
-
-.site-footer address {
-    font-style: normal;
-    line-height: 1.8;
-    color: #666;
-    margin-bottom: 15px;
-}
-
-.footer-grid {
+/* La Griglia (CSS Grid Layout) */
+.product-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr;
-    gap: 60px;
-    align-items: start;
-    margin-bottom: 40px;
+    /* Crea dinamicamente colonne fluide. Se lo schermo si restringe,
+       le card vanno a capo automaticamente senza Media Queries aggiuntive! */
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 30px;
+    margin-top: 20px;
 }
 
-/* --- Effetti Speciali Icone Social --- */
-.footer-socials {
-    margin-top: 25px;
+/* La singola Scheda Prodotto (Card Pattern) */
+.product-card {
     display: flex;
-    gap: 15px;
+    flex-direction: column; /* Impila gli elementi in verticale (Immagine -> Testo -> Bottone) */
+    background-color: var(--white, #ffffff);
+    border: 1px solid var(--border-color, #eaeaea);
+    border-radius: 12px;
+    overflow: hidden; /* Evita che le immagini sbordino dagli angoli arrotondati */
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
-.footer-socials a {
+/* Effetto di sollevamento al passaggio del mouse (Affordance visiva) */
+.product-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 24px rgba(0,0,0,0.1);
+}
+
+/* Contenitore dell'Immagine */
+.product-card-image {
+    padding: 20px;
+    text-align: center;
+    background-color: var(--light-gray, #f8f9fa);
+    border-bottom: 1px solid var(--border-color, #eaeaea);
+    height: 200px; /* Altezza fissa rigorosa per mantenere tutte le card perfettamente allineate */
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    background-color: var(--light-gray);
-    border-radius: 50%;
-    border: 1px solid var(--border-color);
-    transition: all 0.3s ease;
-    text-decoration: none;
 }
 
-.footer-socials a:hover {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
-    transform: translateY(-3px);
+.product-card-image img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain; /* Assicura che la proporzione dell'immagine non venga mai deformata */
+    transition: transform 0.3s ease;
 }
 
-.footer-socials img {
-    height: 18px;
-    width: auto;
-    vertical-align: middle;
-    filter: invert(0.6); /* Fa diventare grigie le icone se prima erano nere/bianche */
-    transition: filter 0.3s ease;
+/* Micro-interazione: leggero zoom sull'immagine al passaggio del mouse sulla card */
+.product-card:hover .product-card-image img {
+    transform: scale(1.05);
 }
 
-.footer-socials a:hover img {
-    filter: brightness(0) invert(1); /* Magia: l'icona diventa bianca quando lo sfondo si fa arancione! */
+/* Corpo testuale (Titolo e Marca) */
+.product-card-content {
+    padding: 20px 20px 10px 20px;
+    flex-grow: 1; /* Agisce da "molla": spinge l'area del prezzo sempre contro il fondo della card */
 }
 
-/* --- Parte bassissima del footer --- */
-.footer-bottom {
-    text-align: center;
-    border-top: 1px solid var(--border-color); /* Riga di separazione grigio chiaro */
-    padding-top: 25px;
+.product-card-content h3 {
+    margin: 0 0 5px 0;
+    font-size: 1.15em;
+    color: var(--secondary-color, #333);
+}
+
+/* Tipografia specifica per la marca */
+.marca {
     color: #888;
     font-size: 0.9em;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
 }
 
-/* Adattabilità Mobile per il Footer */
-@media (max-width: 768px) {
-    .footer-inner-container {
-        padding: 0 20px;
-    }
-    .footer-grid {
-        grid-template-columns: 1fr;
-        text-align: center;
-    }
-    .footer-socials {
-        justify-content: center;
-    }
+/* Area finale isolata (Prezzo e Call-to-Action) */
+.product-card > div:last-child {
+    padding: 0 20px 20px 20px;
+}
+
+.prezzo {
+    font-size: 1.5em;
+    font-weight: bold;
+    color: var(--accent-color, #ff9900);
+    margin-bottom: 10px;
 }

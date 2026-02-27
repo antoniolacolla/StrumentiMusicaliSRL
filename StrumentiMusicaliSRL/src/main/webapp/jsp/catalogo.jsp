@@ -1,133 +1,180 @@
+<%-- ====================================================================
+     1. DIRETTIVE DI PAGINA E JSTL
+     ==================================================================== --%>
 <%@ taglib uri="http://java.sun.com/jsp/jstl/core" prefix="c" %>
 <%@ page contentType="text/html;charset=UTF-8" language="java" isELIgnored="false" %>
+
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
     <title>Catalogo Prodotti</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
+
+    <%-- Foglio di stile globale (condivide la definizione del .product-grid e .product-card) --%>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css?v=2">
+
+    <%-- ====================================================================
+         2. SCOPED CSS E LAYOUT ARCHITETTURALE
+         ==================================================================== --%>
     <style>
-        /* Layout Strutturale */
+        /* Layout Strutturale a 2 colonne (Holy Grail Layout semplificato)
+           Usa CSS Flexbox per affiancare la Sidebar dei filtri (sinistra)
+           all'Area Prodotti (destra), mantenendo l'allineamento in alto (flex-start). */
         .catalog-container { display: flex; gap: 30px; max-width: 1200px; margin: 40px auto; padding: 0 20px; align-items: flex-start; }
 
-        /* Sidebar Filtri & Ordinamento */
+        /* Sidebar Filtri & Ordinamento (Dimensione fissa) */
         .filters-sidebar { width: 280px; padding: 20px; background: #ffffff; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #eaeaea; }
         .filters-sidebar h3 { margin-top: 0; font-size: 1.3em; color: #333; margin-bottom: 15px; border-bottom: 2px solid #007bff; padding-bottom: 10px; }
+
+        /* Controlli del Form di Ricerca */
         .form-group { margin-bottom: 15px; }
         .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9em; color: #555; }
-        .form-group input[type="text"], .form-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 0.95em; }
-        .btn-search { width: 100%; padding: 10px; background: #007bff; color: white; border: none; border-radius: 5px; font-size: 1em; cursor: pointer; transition: background 0.3s; font-weight: bold; margin-top: 5px; }
-        .btn-search:hover { background: #0056b3; }
-        .btn-reset { display: block; text-align: center; margin-top: 15px; color: #dc3545; text-decoration: none; font-size: 0.9em; }
-        .btn-reset:hover { text-decoration: underline; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        .btn-filter { width: 100%; padding: 10px; background-color: #007bff; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: background 0.3s; margin-top: 10px; }
+        .btn-filter:hover { background-color: #0056b3; }
 
-        /* Griglia Prodotti */
+        /* Griglia Prodotti Principale (Dimensione fluida)
+           flex: 1 obbliga questo contenitore a occupare tutto lo spazio residuo lasciato dalla sidebar */
         .products-area { flex: 1; }
-        .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 25px; }
-        .product-card { background: white; border: 1px solid #eaeaea; border-radius: 8px; padding: 20px; text-align: center; transition: transform 0.2s, box-shadow 0.2s; display: flex; flex-direction: column; justify-content: space-between; }
-        .product-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
-        .product-card img { max-width: 100%; height: 200px; object-fit: contain; margin-bottom: 15px; transition: opacity 0.2s; }
-        .product-card img:hover { opacity: 0.8; }
-        .product-card h4 { margin: 10px 0; color: #333; font-size: 1.1em; transition: color 0.2s; }
-        .product-card a:hover h4 { color: #007bff; }
-        .product-card .marca { color: #888; font-size: 0.9em; margin-bottom: 10px; }
-        .product-card .prezzo { font-weight: bold; font-size: 1.3em; color: #28a745; margin-bottom: 15px; }
 
-        /* Bottone Carrello Stile "Vetrina" */
-        .btn-cart { width: 100%; padding: 12px; background-color: #ff9900; color: #fff; border: none; border-radius: 5px; font-size: 1em; font-weight: bold; cursor: pointer; transition: background-color 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
-        .btn-cart:hover:not(:disabled) { background-color: #e68a00; }
+        /* Call-To-Action "Aggiungi al Carrello" */
+        .btn-cart { width: 100%; padding: 12px; background-color: #ff9900; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: background 0.3s; margin-top: 15px; }
+        .btn-cart:hover { background-color: #e68a00; }
+        /* Pseudo-classe :disabled per fornire feedback visivo (affordance) quando lo stock è a 0 */
         .btn-cart:disabled { background-color: #ccc; cursor: not-allowed; }
 
-        .empty-catalog { text-align: center; padding: 50px; background: #f8f9fa; border-radius: 8px; width: 100%; color: #666; }
-
-        /* Paginazione */
-        .pagination { display: flex; justify-content: center; gap: 10px; margin-top: 40px; }
-        .pagination a { padding: 10px 15px; background: #ffffff; text-decoration: none; border-radius: 5px; color: #333; border: 1px solid #ddd; font-weight: bold; transition: all 0.2s; }
+        /* Design System della Paginazione (Pagination UI Pattern) */
+        .pagination { display: flex; justify-content: center; margin-top: 40px; gap: 8px; }
+        .pagination a { padding: 8px 14px; border: 1px solid #ddd; background: white; color: #007bff; text-decoration: none; border-radius: 6px; font-weight: bold; transition: all 0.3s; }
         .pagination a.active { background: #007bff; color: white; border-color: #007bff; }
-        .pagination a:hover:not(.active) { background: #e9ecef; }
+        .pagination a:hover:not(.active) { background: #f0f0f0; }
+
+        /* Responsive Web Design: Breakpoint per Tablet/Mobile */
+        @media (max-width: 800px) {
+            /* Abbandona le 2 colonne orizzontali e impila Sidebar e Prodotti verticalmente */
+            .catalog-container { flex-direction: column; }
+            .filters-sidebar { width: 100%; }
+        }
     </style>
 </head>
 <body>
+<%-- Inclusione Header --%>
 <jsp:include page="/jsp/partials/header.jsp"/>
+
 <main>
     <div class="catalog-container">
 
+        <%-- ====================================================================
+             3. URL STATE MANAGEMENT (Filtri via GET)
+             ==================================================================== --%>
+        <%-- La Sidebar utilizza un form con method="GET".
+             Questa è una best practice fondamentale: la ricerca non altera il database (Idempotenza),
+             e incapsulando i parametri nell'URL (?search=Fender&sort=prezzo_asc),
+             permettiamo all'utente di salvare la ricerca nei Segnalibri (Bookmarking)
+             o condividerla con un amico (Shareable URLs). --%>
         <aside class="filters-sidebar">
-            <h3>Filtra & Ordina</h3>
+            <h3>Ricerca & Ordina</h3>
             <form action="${pageContext.request.contextPath}/Dispatcher" method="GET">
                 <input type="hidden" name="controllerAction" value="CatalogManagement.viewCatalogo">
 
                 <div class="form-group">
-                    <label for="search">Cerca (Nome o Marca):</label>
-                    <input type="text" id="search" name="search" value="${searchQuery}" placeholder="Es. Fender, Chitarra...">
+                    <label for="search">Cerca per nome/marca:</label>
+                    <%-- Pre-compilazione dinamica del campo per mantenere il contesto della ricerca --%>
+                    <input type="text" id="search" name="search" value="${searchQuery}" placeholder="es. Fender...">
                 </div>
 
                 <div class="form-group">
                     <label for="sort">Ordina per:</label>
+                    <%-- Data-Driven Selection: L'operatore ternario seleziona automaticamente
+                         l'opzione in base al parametro 'currentSort' passato dal Controller --%>
                     <select id="sort" name="sort">
-                        <option value="">Rilevanza</option>
+                        <option value="">Nessun ordine</option>
                         <option value="prezzo_asc" ${currentSort == 'prezzo_asc' ? 'selected' : ''}>Prezzo: dal più basso</option>
                         <option value="prezzo_desc" ${currentSort == 'prezzo_desc' ? 'selected' : ''}>Prezzo: dal più alto</option>
-                        <option value="nome_asc" ${currentSort == 'nome_asc' ? 'selected' : ''}>Nome: A - Z</option>
-                        <option value="nome_desc" ${currentSort == 'nome_desc' ? 'selected' : ''}>Nome: Z - A</option>
+                        <option value="nome_asc" ${currentSort == 'nome_asc' ? 'selected' : ''}>Nome: A-Z</option>
+                        <option value="nome_desc" ${currentSort == 'nome_desc' ? 'selected' : ''}>Nome: Z-A</option>
                     </select>
                 </div>
 
-                <button type="submit" class="btn-search">Applica</button>
-
-                <c:if test="${not empty searchQuery or not empty currentSort}">
-                    <a href="${pageContext.request.contextPath}/Dispatcher?controllerAction=CatalogManagement.viewCatalogo" class="btn-reset">Rimuovi Filtri</a>
-                </c:if>
+                <button type="submit" class="btn-filter">Applica</button>
+                <a href="${pageContext.request.contextPath}/Dispatcher?controllerAction=CatalogManagement.viewCatalogo" style="display:block; text-align:center; margin-top:10px; font-size:0.9em; color:#888;">Resetta Filtri</a>
             </form>
         </aside>
 
+        <%-- ====================================================================
+             4. AREA PRODOTTI E RESILIENZA UI
+             ==================================================================== --%>
         <section class="products-area">
+
+            <%-- Gestione dell'Empty State (Es. Ricerca che non produce risultati) --%>
             <c:choose>
                 <c:when test="${empty listaProdotti}">
-                    <div class="empty-catalog">
-                        <h3>Nessun prodotto trovato.</h3>
-                        <p>Prova a modificare i parametri di ricerca o a rimuovere i filtri.</p>
+                    <div style="text-align: center; padding: 50px; background: white; border-radius: 10px; border: 1px solid #eaeaea;">
+                        <h2 style="color: #666;">Nessun prodotto trovato.</h2>
+                        <p>Prova a cambiare i termini di ricerca.</p>
                     </div>
                 </c:when>
+
+                <%-- Rendering del Set di Risultati --%>
                 <c:otherwise>
-                    <div class="products-grid">
+                    <div class="product-grid">
                         <c:forEach items="${listaProdotti}" var="prodotto">
                             <div class="product-card">
-                                <div>
+                                <div class="product-card-image">
                                     <a href="${pageContext.request.contextPath}/Dispatcher?controllerAction=CatalogManagement.viewDettaglio&id=${prodotto.id}">
-                                        <c:choose>
-                                            <c:when test="${not empty prodotto.urlImmagine}">
-                                                <img src="${pageContext.request.contextPath}/${prodotto.urlImmagine}" alt="${prodotto.nome}">
-                                            </c:when>
-                                            <c:otherwise>
-                                                <img src="${pageContext.request.contextPath}/images/placeholder.jpg" alt="Immagine non disponibile">
-                                            </c:otherwise>
-                                        </c:choose>
+                                            <%-- RESILIENZA DELLE IMMAGINI (Graceful Degradation)
+                                                 L'attributo 'onerror' esegue un fallback in JavaScript: se l'immagine fisica
+                                                 sul server è stata cancellata o il path è corrotto, il browser carica
+                                                 automaticamente una 'placeholder.png', evitando all'utente di vedere l'icona rotta. --%>
+                                        <img src="${pageContext.request.contextPath}/${prodotto.urlImmagine}" alt="${prodotto.nome}" onerror="this.src='${pageContext.request.contextPath}/images/placeholder.png'">
                                     </a>
-
+                                </div>
+                                <div class="product-card-content">
                                     <a href="${pageContext.request.contextPath}/Dispatcher?controllerAction=CatalogManagement.viewDettaglio&id=${prodotto.id}" style="text-decoration: none;">
-                                        <h4>${prodotto.nome}</h4>
+                                        <h3>${prodotto.nome}</h3>
                                     </a>
                                     <div class="marca">${prodotto.marca}</div>
                                 </div>
-
                                 <div>
                                     <div class="prezzo">${prodotto.prezzo} €</div>
-                                    <form action="${pageContext.request.contextPath}/Dispatcher" method="POST" style="margin: 0;">
-                                        <input type="hidden" name="controllerAction" value="CartManagement.add">
-                                        <input type="hidden" name="prodottoId" value="${prodotto.id}">
-                                        <input type="hidden" name="quantita" value="1">
-                                        <button type="submit" class="btn-cart" ${prodotto.quantitaDisponibile > 0 ? '' : 'disabled'}>
-                                                ${prodotto.quantitaDisponibile > 0 ? '🛒 Aggiungi al Carrello' : '🚫 Esaurito'}
-                                        </button>
-                                    </form>
+
+                                        <%-- ====================================================================
+                                             5. VIEW-LEVEL RBAC E GESTIONE SCORTE
+                                             ==================================================================== --%>
+                                        <%-- Regola di Business: Un Amministratore non deve poter acquistare prodotti.
+                                             Se l'utente loggato è 'admin', il bottone "Aggiungi al carrello" non viene proprio renderizzato nel DOM. --%>
+                                    <c:if test="${sessionScope.utenteLoggato.ruolo != 'admin'}">
+
+                                        <%-- Action POST per la mutazione di stato (aggiunta in sessione) --%>
+                                        <form action="${pageContext.request.contextPath}/Dispatcher" method="POST" style="margin: 0;">
+                                            <input type="hidden" name="controllerAction" value="CartManagement.add">
+                                            <input type="hidden" name="prodottoId" value="${prodotto.id}">
+                                            <input type="hidden" name="quantita" value="1">
+
+                                                <%-- Operatori Ternari per il comportamento del bottone:
+                                                     Se scorte > 0: Bottone attivo, testo "Aggiungi al Carrello".
+                                                     Se scorte = 0: Viene iniettato l'attributo HTML 'disabled', testo "Esaurito". --%>
+                                            <button type="submit" class="btn-cart" ${prodotto.quantitaDisponibile > 0 ? '' : 'disabled'}>
+                                                    ${prodotto.quantitaDisponibile > 0 ? '🛒 Aggiungi al Carrello' : '🚫 Esaurito'}
+                                            </button>
+                                        </form>
+                                    </c:if>
                                 </div>
                             </div>
                         </c:forEach>
                     </div>
 
+                    <%-- ====================================================================
+                         6. ALGORITMO DI PAGINAZIONE (Information Retrieval)
+                         ==================================================================== --%>
+                    <%-- La paginazione appare SOLO se le pagine totali (calcolate dal Controller) sono > 1 --%>
                     <c:if test="${totalPages > 1}">
                         <div class="pagination">
+                                <%-- Ciclo For incrementale standard: da 1 fino al numero totale di pagine --%>
                             <c:forEach begin="1" end="${totalPages}" var="i">
+                                <%-- CONSERVAZIONE DELLO STATO NELL'URL
+                                     Quando si cambia pagina (es. cliccando '2'), non dobbiamo perdere la ricerca in corso.
+                                     Uso la EL (.concat) per concatenare dinamicamente i parametri '&search' e '&sort'
+                                     solo se l'utente li aveva precedentemente valorizzati. --%>
                                 <a href="${pageContext.request.contextPath}/Dispatcher?controllerAction=CatalogManagement.viewCatalogo&page=${i}${not empty searchQuery ? '&search='.concat(searchQuery) : ''}${not empty currentSort ? '&sort='.concat(currentSort) : ''}"
                                    class="${i == currentPage ? 'active' : ''}">
                                         ${i}
@@ -135,12 +182,14 @@
                             </c:forEach>
                         </div>
                     </c:if>
-
                 </c:otherwise>
             </c:choose>
+
         </section>
     </div>
 </main>
+
+<%-- Inclusione Footer --%>
 <jsp:include page="/jsp/partials/footer.jsp"/>
 </body>
 </html>

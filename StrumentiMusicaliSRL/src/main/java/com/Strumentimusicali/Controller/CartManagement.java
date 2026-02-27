@@ -1,13 +1,21 @@
+// Definizione del package logico
 package com.Strumentimusicali.Controller;
 
+// Importazioni delle API Servlet nativamente fornite dal Web Container (es. Tomcat)
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import jakarta.servlet.http.Cookie;
+
+// Importazioni del Livello di Dominio (Domain Model / POJO)
 import com.Strumentimusicali.model.mo.Carrello;
 import com.Strumentimusicali.model.mo.Strumento;
+
+// Importazioni del Livello di Persistenza (Data Access Object)
 import com.Strumentimusicali.model.dao.DAOFactory;
 import com.Strumentimusicali.model.dao.StrumentoDAO;
+
+// Importazioni dei Servizi Infrastrutturali
 import com.Strumentimusicali.services.config.Configuration;
 import com.Strumentimusicali.services.logservice.LogService;
 
@@ -15,147 +23,183 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
 
+/**
+ * Controller di Business per la gestione logistica del Carrello.
+ * Agisce come orchestratore per mantenere sincronizzato lo stato in RAM (Sessione)
+ * con lo stato persistito sul client (Cookie HTTP).
+ */
 public class CartManagement {
 
-    // 1. Recupera il carrello (cerca prima in Sessione, se vuoto lo ricarica dal TUO Cookie!)
+    /* * ====================================================================
+     * METODO HELPER: RECUPERO E RE-IDRATAZIONE (Lazy Initialization)
+     * ==================================================================== */
+    /**
+     * Garantisce che esista sempre un oggetto Carrello valido per la transazione corrente.
+     * Se la sessione è nuova, tenta di ricostruire il carrello leggendo i Cookie pregressi.
+     */
     private static Carrello getCarrello(HttpServletRequest request, HttpServletResponse response) {
+        // 1. Tenta il recupero veloce dalla RAM del server (L1 Cache software)
         HttpSession session = request.getSession();
         Carrello carrello = (Carrello) session.getAttribute("carrello");
 
+        // 2. LAZY INITIALIZATION: Se il carrello non esiste in sessione (es. primo accesso o sessione scaduta)
         if (carrello == null) {
             carrello = new Carrello();
 
-            // Tenta di recuperare i dati usando la tua factory dei cookie!
             try {
+                // Prepara il Context da iniettare nella Factory dei Cookie
                 Map<String, Object> cookieParams = new HashMap<>();
                 cookieParams.put("request", request);
                 cookieParams.put("response", response);
+
+                /* * PATTERN ABSTRACT FACTORY (Sorgente: Cookie)
+                 * Chiediamo alla Factory un'implementazione DAO specializzata per i Cookie.
+                 * Il Controller ignora totalmente come la stringa del cookie venga parsata.
+                 */
                 DAOFactory cookieFactory = DAOFactory.getDAOFactory(Configuration.COOKIE_IMPL, cookieParams);
                 cookieFactory.beginTransaction();
 
-                // Legge i dati grezzi dal cookie (es. "1:2#3:1")
-                Map<Integer, Integer> prodottiDalCookie = cookieFactory.getCarrelloDAO().getProdottiCarrello();
+                // Estrae una mappa grezza (ID Strumento -> Quantità)
+                Map<Integer, Integer> prodottiSalvati = cookieFactory.getCarrelloDAO().getProdottiCarrello();
+                cookieFactory.commitTransaction();
 
-                // Se ci sono prodotti nel cookie, interroghiamo il DB per ricostruire gli oggetti Strumento
-                if (prodottiDalCookie != null && !prodottiDalCookie.isEmpty()) {
-                    DAOFactory dbFactory = DAOFactory.getDAOFactory(Configuration.DAO_IMPL, null);
-                    dbFactory.beginTransaction();
-                    StrumentoDAO strumentoDAO = dbFactory.getStrumentoDAO();
+                // 3. RE-IDRATAZIONE DEL MODELLO (Sorgente: MySQL)
+                if (!prodottiSalvati.isEmpty()) {
+                    /* * RISOLUZIONE DEL TRUST (Zero Trust Architecture)
+                     * Non ci fidiamo ciecamente dei dati nel Cookie (il prezzo potrebbe essere cambiato).
+                     * Apriamo una connessione al Database relazionale per fetchare i dati reali e aggiornati.
+                     */
+                    DAOFactory mysqlFactory = DAOFactory.getDAOFactory(Configuration.DAO_IMPL, null);
+                    mysqlFactory.beginTransaction();
+                    StrumentoDAO strumentoDAO = mysqlFactory.getStrumentoDAO();
 
-                    for (Map.Entry<Integer, Integer> entry : prodottiDalCookie.entrySet()) {
-                        Strumento strumento = strumentoDAO.findById(entry.getKey());
-                        if (strumento != null) {
-                            carrello.aggiungiProdotto(strumento, entry.getValue());
+                    for (Map.Entry<Integer, Integer> entry : prodottiSalvati.entrySet()) {
+                        Strumento s = strumentoDAO.findById(entry.getKey());
+
+                        // CONTROLLO DI INTEGRITÀ: Aggiunge al carrello solo se il prodotto esiste ancora ed è Attivo
+                        if (s != null && s.isAttivo()) {
+                            carrello.aggiungiProdotto(s, entry.getValue());
                         }
                     }
-                    dbFactory.commitTransaction();
+                    mysqlFactory.commitTransaction();
                 }
             } catch (Exception e) {
-                LogService.getApplicationLogger().log(Level.WARNING, "Impossibile leggere il carrello dai cookie", e);
+                // Graceful Degradation: Se il cookie è corrotto, si logga l'errore e si prosegue con un carrello vuoto
+                LogService.getApplicationLogger().log(Level.SEVERE, "Errore nel caricamento del carrello dai Cookie", e);
             }
 
+            // 4. Salva il carrello re-idratato in Sessione per i successivi accessi
             session.setAttribute("carrello", carrello);
         }
         return carrello;
     }
 
-    // 2. Metodo per SCRIVERE fisicamente il Cookie nel browser
-    private static void salvaCarrelloNeiCookie(Carrello carrello, HttpServletResponse response) {
-        StringBuilder cartValue = new StringBuilder();
-        for (Map.Entry<Strumento, Integer> entry : carrello.getProdottiConQuantita().entrySet()) {
-            if (cartValue.length() > 0) {
-                cartValue.append("#");
-            }
-            cartValue.append(entry.getKey().getId()).append(":").append(entry.getValue());
-        }
+    /* * ====================================================================
+     * METODO HELPER: SERIALIZZAZIONE E SINCRONIZZAZIONE CLIENT-SIDE
+     * ==================================================================== */
+    private static void salvaCarrelloNeiCookie(Carrello carrello, HttpServletRequest request, HttpServletResponse response) {
+        try {
+            /* * GESTIONE DELLO STATO VUOTO (Cookie Expiration)
+             * Se la struttura dati in RAM è vuota, dobbiamo invalidare la cache lato client.
+             */
+            if (carrello.getProdottiConQuantita().isEmpty()) {
+                Cookie[] cookies = request.getCookies();
+                if (cookies != null) {
+                    for (Cookie cookie : cookies) {
+                        // Identifica il token corretto
+                        if (cookie.getName().equals("carrello")) {
+                            // Imposta la Time-To-Live (TTL) a 0 per forzare il browser alla cancellazione
+                            cookie.setMaxAge(0);
+                            cookie.setPath("/"); // Scope globale
+                            response.addCookie(cookie);
+                            break;
+                        }
+                    }
+                }
 
-        Cookie cartCookie = new Cookie("carrello", cartValue.toString());
-        if (carrello.getProdottiConQuantita().isEmpty()) {
-            cartCookie.setMaxAge(0); // Elimina il cookie se il carrello è svuotato
-        } else {
-            cartCookie.setMaxAge(60 * 60 * 24 * 7); // Salva il cookie per 7 giorni!
+            } else {
+                /* * SERIALIZZAZIONE DELLO STATO POPOLATO
+                 * Delega la scrittura fisica alla Abstract Factory configurata per i Cookie.
+                 */
+                Map<String, Object> cookieParams = new HashMap<>();
+                cookieParams.put("request", request);
+                cookieParams.put("response", response);
+
+                DAOFactory cookieFactory = DAOFactory.getDAOFactory(Configuration.COOKIE_IMPL, cookieParams);
+                cookieFactory.beginTransaction();
+
+                for (Map.Entry<Strumento, Integer> entry : carrello.getProdottiConQuantita().entrySet()) {
+                    cookieFactory.getCarrelloDAO().aggiungiProdotto(entry.getKey().getId(), entry.getValue());
+                }
+                cookieFactory.commitTransaction();
+            }
+        } catch (Exception e) {
+            LogService.getApplicationLogger().log(Level.SEVERE, "Errore salvataggio carrello nei Cookie", e);
         }
-        cartCookie.setPath("/");
-        response.addCookie(cartCookie);
     }
 
-    // Visualizza la pagina del carrello
+    /* * ====================================================================
+     * ACTION: VIEW (Rendering dell'Interfaccia)
+     * ==================================================================== */
     public static void view(HttpServletRequest request, HttpServletResponse response) {
-        getCarrello(request, response); // Assicura che esista e lo carica dai cookie se serve
+        getCarrello(request, response);
         request.setAttribute("viewUrl", "carrello");
     }
 
-    // Aggiunge un prodotto al carrello
+    /* * ====================================================================
+     * ACTION: ADD (State Mutation & Transaction Management)
+     * ==================================================================== */
     public static void add(HttpServletRequest request, HttpServletResponse response) {
         DAOFactory daoFactory = null;
         try {
             int prodottoId = Integer.parseInt(request.getParameter("prodottoId"));
-            int quantita = Integer.parseInt(request.getParameter("quantita"));
+            int quantita = request.getParameter("quantita") != null ? Integer.parseInt(request.getParameter("quantita")) : 1;
 
+            // Inizio Transazione ACID per la lettura coerente del catalogo
             daoFactory = DAOFactory.getDAOFactory(Configuration.DAO_IMPL, null);
             daoFactory.beginTransaction();
-            StrumentoDAO strumentoDAO = daoFactory.getStrumentoDAO();
 
-            Strumento strumento = strumentoDAO.findById(prodottoId);
-            if (strumento != null) {
+            Strumento strumento = daoFactory.getStrumentoDAO().findById(prodottoId);
+
+            /* * BUSINESS RULE VALIDATION
+             * La Single Source of Truth è il DB: si verifica che ci sia sufficiente stock
+             * prima di alterare lo stato in memoria RAM dell'utente.
+             */
+            if (strumento != null && strumento.isAttivo() && strumento.getQuantitaDisponibile() >= quantita) {
                 Carrello carrello = getCarrello(request, response);
-                carrello.aggiungiProdotto(strumento, quantita);
-
-                // MAGIA: Scriviamo l'aggiornamento nel browser
-                salvaCarrelloNeiCookie(carrello, response);
+                carrello.aggiungiProdotto(strumento, quantita); // Modifica RAM
+                salvaCarrelloNeiCookie(carrello, request, response); // Modifica Client
             }
             daoFactory.commitTransaction();
 
+            /* * PATTERN PRG (Post-Redirect-Get)
+             * Previene il Double-Submit forzando un redirect HTTP 302 verso la View.
+             */
             response.sendRedirect(request.getContextPath() + "/Dispatcher?controllerAction=CartManagement.view");
+
         } catch (Exception e) {
-            if (daoFactory != null) daoFactory.rollbackTransaction();
+            if (daoFactory != null) daoFactory.rollbackTransaction(); // Previene Data Inconsistency
             LogService.getApplicationLogger().log(Level.SEVERE, "Errore aggiunta carrello", e);
         } finally {
-            if (daoFactory != null) daoFactory.closeTransaction();
+            if (daoFactory != null) daoFactory.closeTransaction(); // Rilascio risorse JDBC
         }
     }
 
-    // Aggiorna la quantità di un prodotto
-    public static void update(HttpServletRequest request, HttpServletResponse response) {
-        DAOFactory daoFactory = null;
-        try {
-            int prodottoId = Integer.parseInt(request.getParameter("prodottoId"));
-            int quantita = Integer.parseInt(request.getParameter("quantita"));
-
-            daoFactory = DAOFactory.getDAOFactory(Configuration.DAO_IMPL, null);
-            daoFactory.beginTransaction();
-            StrumentoDAO strumentoDAO = daoFactory.getStrumentoDAO();
-
-            Strumento strumento = strumentoDAO.findById(prodottoId);
-            if (strumento != null) {
-                Carrello carrello = getCarrello(request, response);
-                carrello.aggiornaQuantita(strumento, quantita);
-
-                // MAGIA: Scriviamo l'aggiornamento nel browser
-                salvaCarrelloNeiCookie(carrello, response);
-            }
-            daoFactory.commitTransaction();
-
-            response.sendRedirect(request.getContextPath() + "/Dispatcher?controllerAction=CartManagement.view");
-        } catch (Exception e) {
-            if (daoFactory != null) daoFactory.rollbackTransaction();
-            LogService.getApplicationLogger().log(Level.SEVERE, "Errore aggiornamento carrello", e);
-        } finally {
-            if (daoFactory != null) daoFactory.closeTransaction();
-        }
-    }
-
-    // Rimuove un prodotto dal carrello
+    /* * ====================================================================
+     * ACTION: REMOVE
+     * ==================================================================== */
     public static void remove(HttpServletRequest request, HttpServletResponse response) {
         try {
             int prodottoId = Integer.parseInt(request.getParameter("prodottoId"));
             Carrello carrello = getCarrello(request, response);
+
+            // Sincronizzazione a due vie: Memoria Server (RAM) e Memoria Client (Cookie)
             carrello.rimuoviProdotto(prodottoId);
+            salvaCarrelloNeiCookie(carrello, request, response);
 
-            // MAGIA: Scriviamo l'aggiornamento nel browser
-            salvaCarrelloNeiCookie(carrello, response);
-
+            // Pattern PRG
             response.sendRedirect(request.getContextPath() + "/Dispatcher?controllerAction=CartManagement.view");
+
         } catch (Exception e) {
             LogService.getApplicationLogger().log(Level.SEVERE, "Errore rimozione carrello", e);
         }

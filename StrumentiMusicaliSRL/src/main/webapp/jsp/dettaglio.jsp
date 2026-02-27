@@ -1,108 +1,138 @@
+<%-- ====================================================================
+     1. DIRETTIVE DI PAGINA E JSTL
+     ==================================================================== --%>
 <%@ taglib uri="http://java.sun.com/jsp/jstl/core" prefix="c" %>
 <%@ page contentType="text/html;charset=UTF-8" language="java" isELIgnored="false" %>
+
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
+    <%-- ====================================================================
+         2. DINAMICITÀ E SEO (Search Engine Optimization)
+         ==================================================================== --%>
+    <%-- L'operatore ternario verifica la presenza dell'oggetto 'strumento'.
+         Se esiste, inietta il nome esatto della chitarra nel tag <title>.
+         Questo è vitale sia per la UX (nome nel tab del browser) sia per l'indicizzazione SEO su Google. --%>
     <title>${not empty strumento ? strumento.nome : 'Prodotto'} - Dettaglio</title>
+
+    <%-- Resource Hints per Web Fonts --%>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
 
+    <%-- ====================================================================
+         3. SCOPED CSS (Design Pattern: Split Screen)
+         ==================================================================== --%>
     <style>
-        /* Layout Pagina Dettaglio */
+        /* Contenitore principale centrato */
         .detail-wrapper { max-width: 1000px; margin: 60px auto; padding: 0 20px; }
+
+        /* UI Pattern: Breadcrumb / Back Navigation
+           Fornisce una via d'uscita chiara senza costringere l'utente a usare il tasto 'Indietro' del browser */
         .back-link { display: inline-block; margin-bottom: 20px; color: #007bff; text-decoration: none; font-weight: bold; transition: color 0.2s; }
         .back-link:hover { color: #0056b3; text-decoration: underline; }
 
+        /* Split Screen Layout tramite Flexbox: Immagine a sinistra, Info a destra */
         .product-detail-container { display: flex; gap: 50px; background: #fff; padding: 40px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); border: 1px solid #eaeaea; }
 
-        /* Immagine a sinistra */
-        .detail-image-box { flex: 1; display: flex; justify-content: center; align-items: center; background: #f8f9fa; border-radius: 8px; padding: 20px; }
-        .detail-image-box img { max-width: 100%; max-height: 400px; object-fit: contain; transition: transform 0.3s ease; }
-        .detail-image-box img:hover { transform: scale(1.05); }
+        .product-image-box { flex: 1; text-align: center; }
+        .product-image-box img { max-width: 100%; border-radius: 8px; border: 1px solid #eee; padding: 10px; }
 
-        /* Informazioni a destra */
-        .detail-info-box { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-        .detail-marca { color: #888; font-size: 1.1em; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; font-weight: bold; }
-        .detail-title { color: #333; font-size: 2.5em; margin-bottom: 15px; margin-top: 0; line-height: 1.2; }
-        .detail-desc { color: #555; font-size: 1.1em; line-height: 1.6; margin-bottom: 30px; }
-        .detail-prezzo { font-size: 2.2em; color: #28a745; font-weight: bold; margin-bottom: 20px; }
+        .product-info-box { flex: 1; }
 
-        /* Bottone Carrello Stile "Vetrina" */
-        .btn-cart { width: 100%; padding: 15px; background-color: #ff9900; color: #fff; border: none; border-radius: 5px; font-size: 1.2em; font-weight: bold; cursor: pointer; transition: background-color 0.2s; display: flex; align-items: center; justify-content: center; gap: 10px; }
-        .btn-cart:hover:not(:disabled) { background-color: #e68a00; }
+        /* Gerarchia Tipografica (Visual Hierarchy) */
+        .product-info-box h1 { margin-top: 0; font-size: 2.2em; color: #333; margin-bottom: 5px; } /* Prodotto (H1: Importanza massima) */
+        .product-info-box h3.brand { color: #888; font-weight: normal; margin-top: 0; margin-bottom: 20px; } /* Metadati (H3: Importanza secondaria) */
+
+        /* Il prezzo è l'elemento visivo più in contrasto dopo l'immagine */
+        .product-price { font-size: 2.5em; font-weight: bold; color: #ff9900; margin-bottom: 20px; border-bottom: 1px solid #eaeaea; padding-bottom: 20px; }
+        .product-desc { line-height: 1.8; color: #555; margin-bottom: 30px; }
+
+        /* Input Quantità personalizzato per evitare gli spinner minuscoli di default dei browser */
+        .quantita-group { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; }
+        .quantita-group label { font-weight: bold; color: #333; }
+        .quantita-group input { width: 80px; padding: 10px; font-size: 1.1em; border: 1px solid #ccc; border-radius: 6px; text-align: center; }
+
+        /* Primary Call-to-Action (CTA) */
+        .btn-cart { width: 100%; padding: 15px; background-color: #ff9900; color: white; border: none; border-radius: 6px; font-size: 1.2em; font-weight: bold; cursor: pointer; transition: background 0.3s; }
+        .btn-cart:hover { background-color: #e68a00; }
         .btn-cart:disabled { background-color: #ccc; cursor: not-allowed; }
 
-        /* Box Quantità */
-        .quantita-group { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; }
-        .quantita-group label { font-weight: bold; color: #333; font-size: 1.1em; }
-        .quantita-group input { width: 80px; padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 1.1em; text-align: center; }
-
-        /* Badges Disponibilità */
-        .badge-disp { display: inline-block; padding: 6px 12px; border-radius: 5px; font-weight: bold; font-size: 0.9em; margin-bottom: 20px; }
-        .badge-verde { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        .badge-rosso { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        /* RWD Breakpoint per Mobile */
+        @media (max-width: 768px) {
+            .product-detail-container { flex-direction: column; padding: 20px; }
+        }
     </style>
 </head>
 <body>
+<%-- Inclusione asincrona Header --%>
 <jsp:include page="/jsp/partials/header.jsp"/>
 
 <main>
     <div class="detail-wrapper">
+        <%-- Web API History: Invoca la history del browser per tornare esattamente alla pagina precedente
+             (preservando ad esempio la pagina di ricerca o i filtri del catalogo) --%>
         <a href="javascript:history.back()" class="back-link">← Torna indietro</a>
 
         <c:choose>
+            <%-- ====================================================================
+                 4. DIFESA CONTRO URL TAMPERING (Manomissione dell'URL)
+                 ==================================================================== --%>
+            <%-- Scenario: L'utente modifica a mano l'URL scrivendo ?id=999999.
+                 Il Controller non trova il prodotto nel DB e passa un oggetto nullo alla View.
+                 Senza questo controllo <c:when>, la pagina andrebbe in crash per NullPointerException (HTTP 500). --%>
             <c:when test="${empty strumento}">
-                <div style="text-align: center; padding: 50px; background: #f8f9fa; border-radius: 8px;">
-                    <h2>Prodotto non trovato.</h2>
-                    <p>Potrebbe essere stato rimosso o l'URL non è corretto.</p>
-                </div>
+                <h2>Prodotto non trovato.</h2>
             </c:when>
 
+            <%-- Rendering del prodotto valido --%>
             <c:otherwise>
                 <div class="product-detail-container">
 
-                    <div class="detail-image-box">
-                        <c:choose>
-                            <c:when test="${not empty strumento.urlImmagine}">
-                                <img src="${pageContext.request.contextPath}/${strumento.urlImmagine}" alt="${strumento.nome}">
-                            </c:when>
-                            <c:otherwise>
-                                <img src="${pageContext.request.contextPath}/images/placeholder.jpg" alt="Immagine non disponibile">
-                            </c:otherwise>
-                        </c:choose>
+                        <%-- Area Immagine con Graceful Degradation (onerror handler) --%>
+                    <div class="product-image-box">
+                        <img src="${pageContext.request.contextPath}/${strumento.urlImmagine}" alt="${strumento.nome}" onerror="this.src='${pageContext.request.contextPath}/images/placeholder.png'">
                     </div>
 
-                    <div class="detail-info-box">
-                        <div class="detail-marca">${strumento.marca}</div>
-                        <h1 class="detail-title">${strumento.nome}</h1>
+                    <div class="product-info-box">
+                            <%-- Data Binding delle anagrafiche base --%>
+                        <h1>${strumento.nome}</h1>
+                        <h3 class="brand">Marca: ${strumento.marca} | Categoria: ${strumento.categoria}</h3>
+                        <div class="product-price">${strumento.prezzo} €</div>
 
-                        <c:choose>
-                            <c:when test="${strumento.quantitaDisponibile > 0}">
-                                <div class="badge-disp badge-verde">✓ Disponibile (${strumento.quantitaDisponibile} pezzi)</div>
-                            </c:when>
-                            <c:otherwise>
-                                <div class="badge-disp badge-rosso">✗ Attualmente Esaurito</div>
-                            </c:otherwise>
-                        </c:choose>
-
-                        <div class="detail-prezzo">${strumento.prezzo} €</div>
-
-                        <div class="detail-desc">
-                                ${not empty strumento.descrizione ? strumento.descrizione : 'Uno strumento musicale eccezionale, progettato per offrire le migliori prestazioni sonore. Materiali di alta qualità per garantirti affidabilità e durabilità nel tempo. Scopri il vero piacere di suonare.'}
+                        <div class="product-desc">
+                                <%-- Fallback Copy: Se l'admin ha dimenticato di inserire la descrizione,
+                                     l'operatore ternario stampa un testo segnaposto generico per non lasciare un buco bianco nella UI. --%>
+                                ${not empty strumento.descrizione ? strumento.descrizione : 'Uno strumento dalle eccellenti prestazioni sonore. Materiali di alta qualità per garantirti affidabilità e durabilità nel tempo.'}
                         </div>
 
+                            <%-- ====================================================================
+                                 5. VIEW-LEVEL RBAC (Role-Based Access Control)
+                                 ==================================================================== --%>
+                            <%-- L'interfaccia di acquisto scompare totalmente per gli Amministratori --%>
                         <c:if test="${sessionScope.utenteLoggato.ruolo != 'admin'}">
+
+                            <%-- Form di aggiunta al carrello (Operazione di State Mutation -> method="POST") --%>
                             <form action="${pageContext.request.contextPath}/Dispatcher" method="POST">
                                 <input type="hidden" name="controllerAction" value="CartManagement.add">
+                                    <%-- Trasmette l'ID del prodotto senza esporlo visivamente all'utente --%>
                                 <input type="hidden" name="prodottoId" value="${strumento.id}">
 
                                 <div class="quantita-group">
                                     <label for="qty">Quantità:</label>
-                                    <input type="number" id="qty" name="quantita" value="1" min="1" max="${strumento.quantitaDisponibile > 0 ? strumento.quantitaDisponibile : 1}" ${strumento.quantitaDisponibile == 0 ? 'disabled' : ''}>
+                                        <%-- ====================================================================
+                                             6. VALIDAZIONE HTML5 DINAMICA BASATA SULLE SCORTE
+                                             ==================================================================== --%>
+                                        <%-- L'attributo max="${...}" viene calcolato in base alla giacenza di magazzino.
+                                             Se ci sono 3 chitarre in stock, l'HTML5 impedirà all'utente di scrivere '4' nell'input.
+                                             Se lo stock è a 0, l'intero campo viene disabilitato ('disabled'). --%>
+                                    <input type="number" id="qty" name="quantita" value="1" min="1"
+                                           max="${strumento.quantitaDisponibile > 0 ? strumento.quantitaDisponibile : 1}"
+                                        ${strumento.quantitaDisponibile == 0 ? 'disabled' : ''}>
                                 </div>
 
+                                    <%-- Affordance e Micro-copy dinamico sul bottone di acquisto --%>
                                 <button type="submit" class="btn-cart" ${strumento.quantitaDisponibile > 0 ? '' : 'disabled'}>
                                         ${strumento.quantitaDisponibile > 0 ? '🛒 Aggiungi al Carrello' : '🚫 Prodotto Esaurito'}
                                 </button>
@@ -116,6 +146,7 @@
     </div>
 </main>
 
+<%-- Inclusione Footer --%>
 <jsp:include page="/jsp/partials/footer.jsp"/>
 </body>
 </html>
